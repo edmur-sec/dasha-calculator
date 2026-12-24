@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Калькулятор для Даши</title>
+<meta name="claude:search" content="Розовый калькулятор с кнопками в форме сердечек и надписью «Калькулятор для Даши». Считает сложение, вычитание, умножение, деление, проценты, степени, корень и обратное число. Работает касанием и с клавиатуры. Pink heart-button calculator.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffe6ed">
+<meta name="apple-mobile-web-app-title" content="Калькулятор">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+@font-face{font-family:Nunito;src:url(nunito-latin-wght-normal.woff2) format("woff2");font-weight:200 1000;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+2212}
+@font-face{font-family:Nunito;src:url(nunito-cyrillic-wght-normal.woff2) format("woff2");font-weight:200 1000;font-display:swap;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+
+:root{
+  color-scheme:light;
+  --bg:#ffe6ed; --bg-heart:#ffd9e4; --ink:#5c1834; --soft:#a34a6b;
+  --digit:#ffb7cb; --func:#fff7fa; --op:#dd4d78; --eq:#b8265a;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:Nunito,ui-rounded,system-ui,sans-serif;
+  overflow:hidden;touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;
+}
+/* Большое бледное сердце на фоне */
+.back{position:fixed;inset:-4% -30% auto auto;width:min(120vw,720px);fill:var(--bg-heart);z-index:-1;transform:rotate(14deg)}
+
+main{
+  height:100%;max-width:460px;margin:auto;display:flex;flex-direction:column;
+  padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(12px + env(safe-area-inset-bottom,0px));
+}
+h1{
+  margin:0;display:flex;align-items:center;justify-content:center;gap:10px;
+  font-size:clamp(20px,6vw,27px);font-weight:800;line-height:1.2;white-space:nowrap;
+}
+h1 svg{width:.95em;flex:none;fill:var(--op)}
+
+.screen{flex:1 1 90px;display:flex;flex-direction:column;justify-content:flex-end;padding:0 8px 10px;text-align:right;font-variant-numeric:tabular-nums}
+#history{min-height:1.4em;font-size:18px;font-weight:600;color:var(--soft);white-space:nowrap;overflow:hidden}
+#display{font-size:clamp(44px,16vw,68px);font-weight:800;line-height:1.1;white-space:nowrap}
+#display.mid{font-size:clamp(28px,9.6vw,42px)}
+#display.small{font-size:clamp(20px,6.8vw,30px)}
+
+/* Кнопка занимает всю ячейку, а видно в ней сердечко */
+.keys{flex:0 1 600px;display:grid;grid-template:repeat(6,minmax(0,1fr))/repeat(4,minmax(0,1fr));gap:4px 6px}
+.keys button{
+  position:relative;border:0;padding:0;background:none;color:var(--ink);
+  font:800 clamp(22px,6.8vw,31px)/1 Nunito,ui-rounded,system-ui,sans-serif;
+  cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  transition:transform .12s;
+}
+.keys svg{position:absolute;inset:0;width:100%;height:100%;fill:var(--digit);filter:drop-shadow(0 3px 0 #5c183422)}
+.keys span{position:relative;display:block;transform:translateY(-10%)}
+.keys .func svg{fill:var(--func)} .keys .func{color:var(--eq);font-size:clamp(18px,5.4vw,25px)}
+.keys .op svg{fill:var(--op)} .keys .op,.keys .eq{color:#fff}
+.keys .eq svg{fill:var(--eq)}
+.keys sup{font-size:.62em;line-height:0}
+.keys button:active,.keys button.down{transform:scale(.88)}
+.keys button:focus{outline:none}
+.keys button:focus-visible svg{stroke:var(--ink);stroke-width:4}
+@media(prefers-reduced-motion:reduce){.keys button{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="heart" viewBox="0 0 100 90"><path d="M50 87C42 80 3 57 3 29C3 13 15 3 28 3C38 3 46 8 50 16C54 8 62 3 72 3C85 3 97 13 97 29C97 57 58 80 50 87Z"/></symbol>
+</svg>
+<svg class="back" viewBox="0 0 100 90" aria-hidden="true"><use href="#heart"/></svg>
+
+<main>
+  <h1><svg viewBox="0 0 100 90" aria-hidden="true"><use href="#heart"/></svg>Калькулятор для Даши<svg viewBox="0 0 100 90" aria-hidden="true"><use href="#heart"/></svg></h1>
+  <div class="screen">
+    <div id="history"></div>
+    <div id="display" role="status">0</div>
+  </div>
+  <div class="keys" id="keys"></div>
+</main>
+
+<script>
+// ---------- Логика (без интерфейса) ----------
+class Engine {
+  constructor(saved) { this.clear(); Object.assign(this, saved); }
+
+  clear() {
+    this.current = "0";      // число на экране, строкой
+    this.stored = null;      // первое число
+    this.op = null;          // выбранное действие
+    this.fresh = true;       // следующая цифра начнёт новое число
+    this.ready = false;      // второе число уже есть (введено или посчитано)
+    this.failed = false;     // на экране сообщение об ошибке
+    this.history = "";
+  }
+
+  press(key) {
+    if (this.failed) this.clear();
+    if (/^\d$/.test(key)) this.digit(key);
+    else if (key === ".") this.dot();
+    else if ("+−×÷^".includes(key)) this.operator(key);
+    else if (key === "=") this.equals();
+    else if (key === "C") this.clear();
+    else if (key === "⌫") this.backspace();
+    else if (key === "±") this.negate();
+    else this.unary(key);
+  }
+
+  digit(d) {
+    if (this.fresh || this.current === "0") this.current = d;
+    else if (this.current.replace(/\D/g, "").length < 15) this.current += d;
+    this.fresh = false;
+    this.ready = true;
+  }
+
+  dot() {
+    if (this.fresh) this.current = "0.";
+    else if (!this.current.includes(".")) this.current += ".";
+    this.fresh = false;
+    this.ready = true;
+  }
+
+  operator(op) {
+    // Цепочка: 2 + 3 + → сначала считаем 2 + 3
+    if (this.op && this.ready && !this.calculate()) return;
+    this.stored = Number(this.current);
+    this.op = op;
+    this.fresh = true;
+    this.ready = false;
+    this.history = `${Engine.format(this.stored)} ${op}`;
+  }
+
+  equals() {
+    if (!this.op) return;
+    const a = this.stored, b = Number(this.current), op = this.op;
+    if (!this.calculate()) return;
+    this.history = `${Engine.format(a)} ${op} ${Engine.format(b)} =`;
+    this.op = this.stored = null;
+    this.ready = false;
+  }
+
+  calculate() {
+    const a = this.stored, b = Number(this.current);
+    if (this.op === "÷" && b === 0) return this.fail("Деление на ноль");
+    const r = { "+": a + b, "−": a - b, "×": a * b, "÷": a / b, "^": a ** b }[this.op];
+    return this.result(r);
+  }
+
+  unary(key) {
+    const x = Number(this.current);
+    // 200 + 10% → 20 (процент от первого числа), иначе x / 100
+    const percent = this.op === "+" || this.op === "−" ? this.stored * x / 100 : x / 100;
+    this.result({ "%": percent, "x²": x * x, "√": Math.sqrt(x), "1/x": 1 / x }[key]);
+  }
+
+  result(value) {
+    if (!Number.isFinite(value)) return this.fail("Ошибка");
+    this.current = Engine.format(value);
+    this.fresh = true;
+    this.ready = true;
+    return true;
+  }
+
+  negate() {
+    if (Number(this.current) === 0) return;
+    this.current = this.current.startsWith("-") ? this.current.slice(1) : "-" + this.current;
+    this.ready = true;
+  }
+
+  backspace() {
+    if (this.fresh) return;
+    this.current = this.current.slice(0, -1);
+    if (this.current === "" || this.current === "-") this.current = "0";
+  }
+
+  fail(message) {
+    this.clear();
+    this.current = message;
+    this.failed = true;
+    return false;
+  }
+
+  // Целые показываем точно, у дробей убираем хвост округления: 0.1 + 0.2 → "0.3"
+  static format(x) {
+    return String(Number.isInteger(x) && Math.abs(x) < 1e15 ? x : Number(x.toPrecision(12)));
+  }
+}
+
+// ---------- Интерфейс ----------
+{
+  const KEYS = [
+    ["C", "func", "Сбросить"], ["⌫", "func", "Стереть цифру"], ["±", "func", "Сменить знак"], ["%", "func", "Процент"],
+    ["x²", "func", "В квадрат"], ["^", "func", "В степень", "x<sup>y</sup>"], ["√", "func", "Корень"], ["1/x", "func", "Единица делить на икс"],
+    ["7"], ["8"], ["9"], ["÷", "op", "Разделить"],
+    ["4"], ["5"], ["6"], ["×", "op", "Умножить"],
+    ["1"], ["2"], ["3"], ["−", "op", "Минус"],
+    ["0"], [".", "", "Точка"], ["=", "eq", "Равно"], ["+", "op", "Плюс"],
+  ];
+  const $ = id => document.getElementById(id);
+  let engine;
+
+  $("keys").innerHTML = KEYS.map(([key, kind = "", label = key, html = key]) =>
+    `<button type="button" class="${kind}" data-key="${key}" aria-label="${label}">` +
+    `<svg viewBox="0 0 100 90" aria-hidden="true"><use href="#heart"/></svg><span>${html}</span></button>`).join("");
+
+  const show = () => {
+    const text = engine.failed ? engine.current : engine.current.replace(/-/g, "−");
+    $("display").textContent = text;
+    $("display").className = text.length <= 8 ? "" : text.length <= 14 ? "mid" : "small";
+    $("history").textContent = engine.history.replace(/-/g, "−");
+  };
+  const press = key => { engine.press(key); show(); };
+
+  $("keys").addEventListener("click", e => {
+    const button = e.target.closest("button");
+    if (button) press(button.dataset.key);
+  });
+
+  // Клавиатура — для компьютера
+  const MAP = { "-": "−", "*": "×", "/": "÷", ",": ".", "Enter": "=", "Backspace": "⌫", "Escape": "C", "Delete": "C" };
+  addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Enter" && document.activeElement?.matches("button:focus-visible")) return;
+    const key = MAP[e.key] ?? e.key;
+    const button = [...$("keys").children].find(b => b.dataset.key === key);
+    if (!button) return;
+    e.preventDefault();
+    press(key);
+    button.classList.add("down");
+    setTimeout(() => button.classList.remove("down"), 120);
+  });
+
+  const start = saved => { engine = new Engine(saved); show(); };
+  const hot = window.claude?.hot;
+  hot?.snapshot?.(() => ({ ...engine }));
+  start({});
+  hot?.ready?.(start);
+
+  // Работа без интернета (там, где браузер это разрешает)
+  if ("serviceWorker" in navigator && window.top === window) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
