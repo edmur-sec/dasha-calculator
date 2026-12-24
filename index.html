@@ -173,7 +173,7 @@ class Engine {
   backspace() {
     if (this.fresh) return;
     this.current = this.current.slice(0, -1);
-    if (this.current === "" || this.current === "-") this.current = "0";
+    if (this.current === "" || this.current === "-" || this.current === "-0") this.current = "0";
   }
 
   fail(message) {

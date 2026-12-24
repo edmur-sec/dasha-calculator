@@ -1,5 +1,5 @@
 // Держим копию калькулятора в телефоне, чтобы он открывался без интернета
-const CACHE = "calc-v1";
+const CACHE = "calc-v2";
 const FILES = ["./", "manifest.webmanifest", "icon-180.png", "icon-512.png",
   "nunito-latin-wght-normal.woff2", "nunito-cyrillic-wght-normal.woff2"];
 
